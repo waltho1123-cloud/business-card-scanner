@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>名片掃描器 | Business Card Scanner</title>
+    <meta name="description" content="使用手機相機掃描名片，自動辨識並儲存至 Google Sheets 和 Google Drive">
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&family=Inter:wght@300;400;500;600;700&display=swap"
+        rel="stylesheet">
+
+    <!-- Styles -->
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <div id="app">
+        <!-- 載入畫面 -->
+        <div id="loading-screen" class="screen active">
+            <div class="loading-content">
+                <div class="loading-spinner"></div>
+                <h2>名片掃描器</h2>
+                <p class="loading-text">正在初始化...</p>
+            </div>
+        </div>
+
+        <!-- 主畫面 -->
+        <div id="main-screen" class="screen">
+            <!-- 頂部導覽列 -->
+            <header class="header">
+                <h1 class="header-title">
+                    <span class="icon">📇</span>
+                    名片掃描器
+                </h1>
+                <div class="header-actions">
+                    <button id="settings-btn" class="icon-btn" title="設定">
+                        <span>⚙️</span>
+                    </button>
+                    <button id="google-auth-btn" class="auth-btn">
+                        <span class="auth-icon">🔐</span>
+                        <span class="auth-text">登入 Google</span>
+                    </button>
+                </div>
+            </header>
+
+            <!-- 相機預覽區 -->
+            <div id="camera-container" class="camera-container">
+                <video id="camera-preview" autoplay playsinline></video>
+                <canvas id="overlay-canvas" class="overlay-canvas"></canvas>
+
+                <!-- 名片對準框 -->
+                <div class="card-guide">
+                    <div class="guide-corner top-left"></div>
+                    <div class="guide-corner top-right"></div>
+                    <div class="guide-corner bottom-left"></div>
+                    <div class="guide-corner bottom-right"></div>
+                    <p class="guide-text">請將名片對準框內</p>
+                </div>
+
+                <!-- 相機控制 -->
+                <div class="camera-controls">
+                    <button id="capture-btn" class="control-btn primary">
+                        <span class="capture-ring"></span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 上傳區域 -->
+            <div id="upload-area" class="upload-area">
+                <div class="upload-content">
+                    <span class="upload-icon">📤</span>
+                    <p class="upload-title">上傳名片圖片</p>
+                    <p class="upload-hint">拖曳 PNG / JPG 至此，或點擊選擇檔案</p>
+                </div>
+                <div class="upload-progress" id="upload-progress" style="display: none;">
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="progress-fill"></div>
+                    </div>
+                    <p class="progress-text" id="progress-text">處理中...</p>
+                </div>
+            </div>
+
+            <!-- 狀態列 -->
+            <div id="status-bar" class="status-bar">
+                <div class="status-indicator"></div>
+                <span class="status-text">準備就緒</span>
+                <span id="version-tag" style="margin-left:auto;font-size:0.7rem;color:#666;">--</span>
+            </div>
+        </div>
+
+        <!-- 預覽畫面 -->
+        <div id="preview-screen" class="screen">
+            <header class="header">
+                <button id="back-btn" class="nav-btn">
+                    <span>←</span> 返回
+                </button>
+                <h1 class="header-title">預覽與編輯</h1>
+                <button id="confirm-btn" class="nav-btn primary">
+                    確認 <span>→</span>
+                </button>
+            </header>
+
+            <div class="preview-content">
+                <!-- 雙面標籤切換 -->
+                <div class="card-side-tabs">
+                    <button id="front-tab" class="side-tab active" data-side="front">
+                        <span>📄</span> 正面
+                    </button>
+                    <button id="back-tab" class="side-tab" data-side="back">
+                        <span>📄</span> 背面
+                        <span class="tab-badge" id="back-badge" style="display: none;">✓</span>
+                    </button>
+                </div>
+
+                <!-- 裁剪後的名片預覽 -->
+                <div class="card-preview">
+                    <!-- 正面預覽 -->
+                    <div id="front-preview" class="side-preview active">
+                        <canvas id="cropped-card-canvas"></canvas>
+                    </div>
+                    <!-- 背面預覽 -->
+                    <div id="back-preview" class="side-preview">
+                        <div id="back-placeholder" class="back-placeholder">
+                            <span class="placeholder-icon">➕</span>
+                            <span class="placeholder-text">點擊新增背面</span>
+                        </div>
+                        <canvas id="back-card-canvas" style="display: none;"></canvas>
+                    </div>
+
+                    <div class="preview-actions">
+                        <button id="retake-btn" class="action-btn">
+                            <span>📷</span> 重新拍攝
+                        </button>
+                        <button id="add-back-btn" class="action-btn secondary-action">
+                            <span>➕</span> 新增背面
+                        </button>
+                        <button id="auto-crop-btn" class="action-btn primary-action">
+                            <span>✨</span> 自動裁切
+                        </button>
+                        <button id="manual-crop-btn" class="action-btn">
+                            <span>✂️</span> 手動裁剪
+                        </button>
+                    </div>
+                </div>
+
+                <!-- OCR 結果 -->
+                <div class="ocr-results">
+                    <h3>辨識結果</h3>
+                    <div class="result-fields">
+                        <div class="field-group">
+                            <label for="field-name">
+                                <span class="field-icon">👤</span> 姓名
+                            </label>
+                            <input type="text" id="field-name" placeholder="請輸入姓名">
+                        </div>
+                        <div class="field-group">
+                            <label for="field-title">
+                                <span class="field-icon">💼</span> 職稱
+                            </label>
+                            <input type="text" id="field-title" placeholder="請輸入職稱">
+                        </div>
+                        <div class="field-group">
+                            <label for="field-company">
+                                <span class="field-icon">🏢</span> 公司
+                            </label>
+                            <input type="text" id="field-company" placeholder="請輸入公司名稱">
+                        </div>
+                        <div class="field-group">
+                            <label for="field-phone">
+                                <span class="field-icon">📱</span> 電話
+                            </label>
+                            <input type="tel" id="field-phone" placeholder="請輸入電話號碼">
+                        </div>
+                        <div class="field-group">
+                            <label for="field-email">
+                                <span class="field-icon">✉️</span> Email
+                            </label>
+                            <input type="email" id="field-email" placeholder="請輸入 Email">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 儲存按鈕 -->
+            <div class="save-actions">
+                <button id="save-btn" class="save-btn">
+                    <span class="save-icon">💾</span>
+                    <span class="save-text">儲存至 Google</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- 結果畫面 -->
+        <div id="result-screen" class="screen">
+            <div class="result-content">
+                <div class="result-icon success">✓</div>
+                <h2>儲存成功！</h2>
+                <p class="result-message">名片資料已成功儲存</p>
+
+                <div class="result-details">
+                    <div class="result-item">
+                        <span class="item-icon">📊</span>
+                        <span class="item-label">Google Sheets</span>
+                        <span class="item-status success">已儲存</span>
+                    </div>
+                    <div class="result-item">
+                        <span class="item-icon">📁</span>
+                        <span class="item-label">Google Drive</span>
+                        <span class="item-status success">已上傳</span>
+                    </div>
+                </div>
+
+                <div class="result-actions">
+                    <button id="scan-another-btn" class="result-btn primary">
+                        繼續掃描
+                    </button>
+                    <a id="view-sheet-btn" class="result-btn secondary" href="#" target="_blank">
+                        查看 Sheet
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- 設定畫面 -->
+        <div id="settings-screen" class="screen">
+            <header class="header">
+                <button id="settings-back-btn" class="nav-btn">
+                    <span>←</span> 返回
+                </button>
+                <h1 class="header-title">設定</h1>
+                <div></div>
+            </header>
+
+            <div class="settings-content">
+                <div class="settings-section">
+                    <h3>Google 帳號</h3>
+                    <div id="google-account-info" class="account-info">
+                        <p>尚未登入</p>
+                    </div>
+                    <button id="google-signout-btn" class="settings-btn danger" style="display: none;">
+                        登出 Google
+                    </button>
+                </div>
+
+                <div class="settings-section">
+                    <h3>🤖 OCR 辨識設定</h3>
+                    <p class="settings-description">使用 OpenAI GPT-4 Vision 進行名片文字辨識，提供更準確的識別結果。</p>
+                    <div class="setting-item">
+                        <label for="openai-api-key-input">OpenAI API Key</label>
+                        <div class="api-key-input-wrapper">
+                            <input type="password" id="openai-api-key-input" placeholder="sk-...">
+                            <button type="button" id="toggle-api-key-visibility" class="toggle-visibility-btn"
+                                title="顯示/隱藏 API Key">
+                                👁️
+                            </button>
+                        </div>
+                        <small class="setting-hint">您的 API Key 僅儲存在本機瀏覽器中，不會上傳至任何伺服器。</small>
+                    </div>
+                    <div class="setting-item">
+                        <label>OCR 引擎狀態</label>
+                        <div id="ocr-status" class="ocr-status">
+                            <span class="status-icon">⏳</span>
+                            <span class="status-text">檢查中...</span>
+                        </div>
+                    </div>
+                    <div class="api-key-actions">
+                        <button id="test-api-key-btn" class="settings-btn secondary">
+                            🧪 測試連線
+                        </button>
+                        <button id="save-api-key-btn" class="settings-btn primary">
+                            💾 儲存 API Key
+                        </button>
+                    </div>
+                </div>
+
+                <div class="settings-section">
+                    <h3>儲存設定</h3>
+                    <div class="setting-item">
+                        <label for="sheet-id-input">Google Sheet 連結或 ID</label>
+                        <input type="text" id="sheet-id-input" placeholder="貼上完整網址或 ID（留空則自動建立）">
+                        <small class="setting-hint">範例：https://docs.google.com/spreadsheets/d/xxx/edit</small>
+                    </div>
+                    <div class="setting-item">
+                        <label for="folder-id-input">Google Drive 資料夾連結或 ID</label>
+                        <input type="text" id="folder-id-input" placeholder="貼上完整網址或 ID（留空則自動建立）">
+                        <small class="setting-hint">範例：https://drive.google.com/drive/folders/xxx</small>
+                    </div>
+                    <button id="save-settings-btn" class="settings-btn">
+                        儲存設定
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 錯誤提示 -->
+        <div id="toast" class="toast">
+            <span class="toast-icon"></span>
+            <span class="toast-message"></span>
+        </div>
+
+        <!-- 手動裁剪模態框 -->
+        <div id="crop-modal" class="modal">
+            <div class="modal-content crop-modal-content">
+                <div class="modal-header">
+                    <h3>手動調整裁剪區域</h3>
+                    <button id="close-crop-modal" class="close-btn">✕</button>
+                </div>
+                <div class="crop-instructions">
+                    <p>拖拽四個角落調整裁切範圍</p>
+                </div>
+                <div class="crop-container" id="crop-container">
+                    <canvas id="crop-canvas"></canvas>
+                    <!-- 裁切框 -->
+                    <div id="crop-box" class="crop-box">
+                        <div class="crop-handle top-left" data-handle="tl"></div>
+                        <div class="crop-handle top-right" data-handle="tr"></div>
+                        <div class="crop-handle bottom-left" data-handle="bl"></div>
+                        <div class="crop-handle bottom-right" data-handle="br"></div>
+                        <div class="crop-edge top" data-handle="t"></div>
+                        <div class="crop-edge right" data-handle="r"></div>
+                        <div class="crop-edge bottom" data-handle="b"></div>
+                        <div class="crop-edge left" data-handle="l"></div>
+                    </div>
+                </div>
+                <div class="modal-actions">
+                    <button id="cancel-crop-btn" class="modal-btn secondary">取消</button>
+                    <button id="reset-crop-btn" class="modal-btn secondary">重置</button>
+                    <button id="apply-crop-btn" class="modal-btn primary">套用裁剪</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 隱藏的 Canvas -->
+    <canvas id="temp-canvas" style="display: none;"></canvas>
+    <input type="file" id="file-input" accept="image/*"
+        style="position: fixed; top: -100px; left: 0; opacity: 0; width: 1px; height: 1px;">
+
+    <!-- 第三方函式庫 -->
+    <script src="https://docs.opencv.org/4.8.0/opencv.js" async></script>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@4/dist/tesseract.min.js"></script>
+    <script src="https://apis.google.com/js/api.js"></script>
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+
+    <!-- 應用程式模組 -->
+    <script type="module" src="main.js?v=20260301q"></script>
+</body>
+
+</html>

@@ -1,0 +1,21 @@
+# macOS
+.DS_Store
+
+# IDE / Editor
+.cursor/
+.claude/
+.agent/
+.shared/
+
+# Playwright
+.playwright-mcp/
+
+# Environment
+.env
+.env.local
+
+# Node
+node_modules/
+
+# Skill Seekers (large directory)
+Skill_Seekers/
